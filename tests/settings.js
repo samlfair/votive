@@ -435,7 +435,7 @@ test("settings resolvers: last(), lastNonNull(), firstNonNull(), flat(), raw()",
   await t.test("a label named after a resolver fails loudly rather than shadowing it", () => {
     const database = createDatabase(":memory:")
     database.setting.write("", { last: "x" }, "settings.md")
-    assert.throws(() => database.setting.getByFolder(""), /cannot be labelled "last"/)
+    assert.throws(() => database.setting.getByFolder(""), /cannot be labeled "last"/)
   })
 
   await t.test("lastNonNull() tracks the deciding level: a change there stales the dependent", () => {

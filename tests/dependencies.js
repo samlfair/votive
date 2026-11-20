@@ -326,7 +326,7 @@ test("dependencies: an edge is recorded against the stored target path, whatever
     assert.equal(isStale(database, "nav.html"), true)
   })
 
-  await t.test("target: a read with a ./ prefix records the edge under the normalised path", () => {
+  await t.test("target: a read with a ./ prefix records the edge under the normalized path", () => {
     const database = createDatabase(":memory:")
     database.target.create({ path: "blog/a.html", metadata: { title: "A" } })
     database.target.create({ path: "nav.html", metadata: {} })
