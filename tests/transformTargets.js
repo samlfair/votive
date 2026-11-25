@@ -331,3 +331,35 @@ test("transformTargets: a deferred transform can make bytes its read never had, 
     await site.close()
   })
 })
+
+test("transformTargets: a transform is matched on the source's extension too, so a stub type's transform runs on its own targets only", async () => {
+  await withTempSourceFolder(async (sourceFolder) => {
+    await writeFile(path.join(sourceFolder, "plain.pic"), "pixels")
+    await writeFile(path.join(sourceFolder, "title.card"), "Hello")
+    const seen = []
+    const config = pagesConfig(sourceFolder, [{
+      router: ({ dir, name, ext }) => ({ dir, name, ext }),
+      extensions: [".pic"],
+      format: "buffer",
+      readFile: (source) => ({ data: source.buffer() }),
+      writeFile: (target) => ({ data: target.buffer() })
+    }, {
+      // Its targets are .pic, like plain.pic's; its transform names only
+      // its own source type.
+      router: ({ dir, name }) => ({ dir, name, ext: ".pic" }),
+      extensions: [".card"],
+      format: "buffer",
+      readFile: (source) => ({ metadata: { title: source.buffer().toString() } }),
+      transformFile: (target) => {
+        seen.push(target.path)
+        return { data: Buffer.from(`card for ${target.metadata.title}`) }
+      }
+    }])
+    const site = await bundler(config)
+    await (await site.build()).deferred
+    assert.deepEqual(seen, ["title.pic"])
+    assert.equal(await readFile(path.join(sourceFolder, "_out", "title.pic"), "utf-8"), "card for Hello")
+    assert.equal(await readFile(path.join(sourceFolder, "_out", "plain.pic"), "utf-8"), "pixels")
+    await site.close()
+  })
+})
