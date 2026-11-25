@@ -7,8 +7,8 @@ import bundler from "../lib/bundle.js"
 
 /**
  * A read may return `targets`: the source's owned targets beside its
- * routed one. Each is stored with the source as its owner, so at write
- * its buffer() reads the owner's file, and the read replaces the set it
+ * routed one. Each is stored with the source as its owner, its bytes
+ * whatever the read returned for it, and the read replaces the set it
  * owns - what it stops returning is deleted with its file, and a deleted
  * source takes everything it owned.
  */
@@ -20,24 +20,26 @@ async function withTempSourceFolder(run) {
 
 const exists = (file) => stat(file).then(() => true).catch(() => false)
 
-/** A "picture" processor: a .pic source owns one .small and one .big, each written from the owner's bytes. */
+/** A "picture" processor: a .pic source owns one .small and one .big, each made from the owner's bytes by the read. */
 function pictureProcessor(sizes) {
   return {
     extensions: [".pic", ".small", ".big"],
     format: "buffer",
     router: ({ dir, name, ext }) => ({ dir, name, ext }),
     readFile: (source) => {
-      const stamp = source.buffer().toString().trim()
+      const bytes = source.buffer()
+      const stamp = bytes.toString().trim()
       return {
+        data: bytes,
         metadata: { stamp },
-        targets: sizes().map(size => ({ path: `${path.basename(source.path, ".pic")}-${stamp}.${size}`, metadata: { derivative: { size } } }))
+        targets: sizes().map(size => ({
+          path: `${path.basename(source.path, ".pic")}-${stamp}.${size}`,
+          metadata: { derivative: { size } },
+          data: Buffer.from(`${size}:${stamp}`)
+        }))
       }
     },
-    writeFile: (target) => {
-      const bytes = target.buffer()
-      if (!target.metadata.derivative) return { data: bytes }
-      return { data: Buffer.from(`${target.metadata.derivative.size}:${bytes.toString().trim()}`) }
-    }
+    writeFile: (target) => ({ data: target.buffer() })
   }
 }
 
@@ -51,7 +53,7 @@ function configFor(sourceFolder, processor) {
   }
 }
 
-test("owned targets: created with the source as owner, written from the owner's bytes, in the read's own pass", async () => {
+test("owned targets: created with the source as owner, written from the bytes the read returned, in the read's own pass", async () => {
   await withTempSourceFolder(async (sourceFolder) => {
     await writeFile(path.join(sourceFolder, "photo.pic"), "v1\n")
     const site = await bundler(configFor(sourceFolder, pictureProcessor(() => ["small", "big"])))

@@ -117,7 +117,7 @@ test("live reload: a new file is pushed to every open tab, without its bytes; a 
           router: (info) => ({ dir: info.dir, name: info.name, ext: info.ext }),
           extensions: [".bin"],
           format: "buffer",
-          readFile: () => ({ metadata: {} }),
+          readFile: (source) => ({ data: source.buffer(), metadata: {} }),
           writeFile: (target) => ({ data: target.buffer() })
         }]
       }]

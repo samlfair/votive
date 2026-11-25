@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtemp, writeFile, rm, readdir } from "node:fs/promises"
+import { mkdtemp, writeFile, readFile, rm, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import createDatabase from "../lib/createDatabase.js"
@@ -232,7 +232,7 @@ test("readBuffers: a buffer file replaced in place is a cache miss - the cache k
           extensions: [".bin"],
           format: "buffer",
           router: ({ name, dir, ext }) => ({ dir, name, ext }),
-          readFile: (source) => { reads++; return { metadata: { size: source.buffer().length } } },
+          readFile: (source) => { reads++; return { data: source.buffer(), metadata: { size: source.buffer().length } } },
           writeFile: (target) => ({ data: target.buffer() })
         }]
       }]
@@ -255,6 +255,7 @@ test("readBuffers: a buffer file replaced in place is a cache miss - the cache k
     await (await site.build()).deferred
     assert.equal(site.database.target.get("a.bin").metadata.size, 5, "the new bytes were read")
     assert.equal(reads, 2)
+    assert.equal(await readFile(path.join(sourceFolder, "_out", "a.bin"), "utf-8"), "seven", "and written from what the read returned")
     await site.close()
   })
 })

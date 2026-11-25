@@ -30,7 +30,7 @@ test("target.create records the source file path on a newly-created target", asy
           extensions: [".pdf"],
           format: "buffer",
           writeFile: (target) => ({ data: target.buffer() }),
-          readFile: () => ({ metadata: { kind: "pdf" } })
+          readFile: (source) => ({ data: source.buffer(), metadata: { kind: "pdf" } })
         }]
       }]
     }
@@ -43,7 +43,7 @@ test("target.create records the source file path on a newly-created target", asy
   })
 })
 
-test("writeFile's target.buffer() reads the source file's raw bytes", async () => {
+test("writeFile's target.buffer() returns the bytes the read returned", async () => {
   await withTempSourceFolder(async (sourceFolder) => {
     await writeFile(path.join(sourceFolder, "doc.pdf"), "raw-pdf-bytes")
 
@@ -63,7 +63,7 @@ test("writeFile's target.buffer() reads the source file's raw bytes", async () =
             writtenBuffer = target.buffer()
             return { data: writtenBuffer }
           },
-          readFile: () => ({ metadata: { kind: "pdf" } })
+          readFile: (source) => ({ data: source.buffer(), metadata: { kind: "pdf" } })
         }]
       }]
     }
@@ -80,7 +80,7 @@ test("writeFile's target.buffer() reads the source file's raw bytes", async () =
   })
 })
 
-test("writeFile's target.stream() opens a readable stream over the source file", async () => {
+test("writeFile's target.stream() opens a readable stream over the bytes the read returned", async () => {
   await withTempSourceFolder(async (sourceFolder) => {
     await writeFile(path.join(sourceFolder, "movie.mp4"), "raw-video-bytes")
 
@@ -100,7 +100,7 @@ test("writeFile's target.stream() opens a readable stream over the source file",
             for await (const chunk of target.stream()) streamedChunks.push(chunk)
             return { data: Buffer.concat(streamedChunks) }
           },
-          readFile: () => ({ metadata: { kind: "video" } })
+          readFile: (source) => ({ data: source.buffer(), metadata: { kind: "video" } })
         }]
       }]
     }
@@ -109,5 +109,38 @@ test("writeFile's target.stream() opens a readable stream over the source file",
     await (await site.build()).deferred
 
     assert.equal(Buffer.concat(streamedChunks).toString(), "raw-video-bytes")
+  })
+})
+
+test("target.buffer() never reads a source file no hook returned: the write fails, naming the target, and nothing is written", async () => {
+  await withTempSourceFolder(async (sourceFolder) => {
+    await writeFile(path.join(sourceFolder, "passwords.xml"), "hunter2")
+    const errors = []
+
+    const config = {
+      sourceFolder,
+      targetFolder: path.join(sourceFolder, "_out"),
+      log: (level, message) => { if (level === "error") errors.push(message) },
+      plugins: [{
+        name: "test-plugin",
+        processors: [{
+          router: () => ({ dir: [], name: "passwords", ext: ".xml" }),
+          extensions: [".xml"],
+          format: "buffer",
+          // Reads only metadata, as a plugin might that assumed the
+          // write could get the file itself.
+          readFile: () => ({ metadata: { kind: "xml" } }),
+          writeFile: (target) => ({ data: target.buffer() })
+        }]
+      }]
+    }
+
+    const site = await bundler(config)
+    await (await site.build()).deferred
+
+    const { stat } = await import("node:fs/promises")
+    const published = await stat(path.join(sourceFolder, "_out", "passwords.xml")).then(() => true, () => false)
+    assert.equal(published, false, "the source file never reaches the output")
+    assert.ok(errors.some(message => message.includes("passwords.xml") && message.includes("has no bytes")), errors.join("\n"))
   })
 })
