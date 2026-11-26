@@ -150,6 +150,11 @@ test("writeTargets: a target restaled by another write in the same pass is writt
 
     assert.deepEqual(site.database.target.getStale(), [])
     assert.equal(await readFile(path.join(sourceFolder, "_out", "a-listing.html"), "utf8"), "<p>v1</p>")
-    assert.equal(order.filter(p => p === "a-listing.html").length, 2, "written, restaled by the page, written again")
+    // Which is written first follows the order the folder lists its
+    // files, which macOS's APFS doesn't keep alphabetical. When it's the
+    // listing (always, on Linux), the page's write restales it, and it
+    // is written again; the outcome above holds either way.
+    const listingFirst = order.indexOf("a-listing.html") < order.indexOf("b-page.html")
+    assert.equal(order.filter(p => p === "a-listing.html").length, listingFirst ? 2 : 1, "written, restaled by the page, written again")
   })
 })

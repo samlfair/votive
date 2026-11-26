@@ -133,11 +133,14 @@ test("live reload: a new file is pushed to every open tab, without its bytes; a 
       sockets.push(socket)
       return socket
     }
-    /** @param {any[]} pushes @param {string} targetPath */
-    const pushOf = (pushes, targetPath) => new Promise((resolve) => {
+    /**
+     * The first push for a path that `matches` accepts, or null after 10 s.
+     * @param {any[]} pushes @param {string} targetPath @param {(push: any) => boolean} [matches]
+     */
+    const pushOf = (pushes, targetPath, matches = () => true) => new Promise((resolve) => {
       const timer = setTimeout(() => { clearInterval(check); resolve(null) }, 10000)
       const check = setInterval(() => {
-        const found = pushes.find(push => push.path === targetPath)
+        const found = pushes.find(push => push.path === targetPath && matches(push))
         if (!found) return
         clearTimeout(timer); clearInterval(check); resolve(found)
       }, 100)
@@ -160,8 +163,10 @@ test("live reload: a new file is pushed to every open tab, without its bytes; a 
     firstSocket.close()
     await new Promise(resolve => setTimeout(resolve, 500))
     await appendFile(path.join(sourceFolder, "page.md"), "\nMore.\n")
-    const page = await pushOf(second, "page.html")
-    assert.ok(page?.data?.includes("More."), "the remaining tab still gets the edited page")
+    // The edited page's push, not an earlier one: macOS's file watcher
+    // can push the page again before the edit.
+    const page = await pushOf(second, "page.html", push => push.data?.includes("More."))
+    assert.ok(page, "the remaining tab still gets the edited page")
   } finally {
     for (const socket of sockets) socket.close()
     if (server) await server.close()

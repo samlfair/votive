@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtemp, writeFile, rm, stat, utimes } from "node:fs/promises"
+import { mkdtemp, writeFile, rm, stat, utimes, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import bundler from "../lib/bundle.js"
@@ -587,8 +587,11 @@ test("router: the returned path is used verbatim - a mixed-case router lands a m
 
     assert.ok(cache.target.get("About.html"))
     assert.equal(cache.target.get("about.html"), undefined)
-    assert.equal(await exists(path.join(config.targetFolder, "About.html")), true)
-    assert.equal(await exists(path.join(config.targetFolder, "about.html")), false)
+    // The names as stored, not exists(): on a case-insensitive file
+    // system (macOS's default) about.html would find About.html.
+    const files = await readdir(config.targetFolder)
+    assert.equal(files.includes("About.html"), true)
+    assert.equal(files.includes("about.html"), false)
     await site.close()
   })
 })
