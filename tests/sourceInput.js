@@ -147,3 +147,41 @@ test("source: the same shape reaches both formats", async () => {
     assert.deepEqual(shape(buffers[0]), ["buffer", "path", "stream", "target"])
   })
 })
+
+test("source: node_modules, dot-folders and dot-files are never read; the URL store in a dot-folder is", async () => {
+  await withTempSourceFolder(async (sourceFolder) => {
+    const files = {
+      "page.md": "page",
+      "node_modules/pkg/README.md": "a package's readme",
+      "blog/node_modules/x.md": "nested",
+      ".git/notes.md": "git",
+      ".draft.md": "a dot-file",
+      ".urls/example.com/page-3f9a2c1d.yaml": "url: https://example.com/page\n"
+    }
+    for (const [file, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(sourceFolder, file)), { recursive: true })
+      await fs.writeFile(path.join(sourceFolder, file), text)
+    }
+    const seen = []
+    const site = await bundler({ sourceFolder, targetFolder: path.join(sourceFolder, "_out"), plugins: [recordingPlugin(seen)] })
+    await (await site.build()).deferred
+    assert.deepEqual(seen.map(source => source.path), ["page.md"])
+
+    // An incremental pass that is told about one doesn't read it either.
+    await (await site.build({ changed: ["node_modules/pkg/README.md", ".git/notes.md"] })).deferred
+    assert.deepEqual(seen.map(source => source.path), ["page.md"])
+    await site.close()
+  })
+})
+
+test("source: isIgnoredPath keeps the URL store and the folders on the way to it", async () => {
+  const { isIgnoredPath } = await import("../lib/readSources.js")
+  const config = { sourceFolder: "/site", targetFolder: "/site/_out", urlStore: ".vowel/links" }
+  assert.equal(isIgnoredPath(config, "/site/.vowel"), false, "on the way to the store")
+  assert.equal(isIgnoredPath(config, "/site/.vowel/links/a.com/x.yaml"), false, "in the store")
+  assert.equal(isIgnoredPath(config, "/site/.vowel/other.md"), true, "beside the store")
+  assert.equal(isIgnoredPath(config, "/site/node_modules"), true)
+  assert.equal(isIgnoredPath(config, "/site/_out/page.html"), true, "the target folder")
+  assert.equal(isIgnoredPath(config, "/site/blog/post.md"), false)
+  assert.equal(isIgnoredPath({ sourceFolder: "/home/me/.sites/blog", targetFolder: "/tmp/out" }, "/home/me/.sites/blog/post.md"), false, "a project inside a dot-folder isn't ignored whole")
+})
