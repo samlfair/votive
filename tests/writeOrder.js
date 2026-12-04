@@ -117,44 +117,45 @@ test("writeTargets: with shouldYield true from the start, only the edited source
   })
 })
 
-test("writeTargets: a target restaled by another write in the same pass is written again before the pass ends", async () => {
-  await withTempSourceFolder(async (sourceFolder) => {
-    // The listing's row is created before the page's, so the cold pass
-    // writes it first; the page's write then stores its data, which
-    // stales the listing. The pass must not end with it stale.
-    await writeFile(path.join(sourceFolder, "a-listing.md"), "")
-    await writeFile(path.join(sourceFolder, "b-page.md"), "v1")
-    const order = []
-    const config = {
-      sourceFolder,
-      targetFolder: path.join(sourceFolder, "_out"),
-      verbose: false,
-      plugins: [{
-        name: "test-plugin",
-        processors: [{
-          router: ({ name, dir }) => ({ dir, name, ext: ".html" }),
-          extensions: [".md", ".html"],
-          format: "text",
-          readFile: (source) => ({ data: source.text, metadata: {} }),
-          writeFile: (target, { api }) => {
-            order.push(target.path)
-            if (target.path !== "a-listing.html") return { data: `<p>${target.data}</p>` }
-            return { data: api.targets({ folder: "", recursive: true }).filter(t => t.path === "b-page.html").map(t => t.data).join("") }
-          }
+/**
+ * A page and a listing that reads the page's data, as a feed reads
+ * rendered pages, written side by side in one cold pass. Whichever
+ * starts first, the listing reads the page's data before the page's
+ * write stores its rendering, which stales the listing while it is
+ * being written. The pass must not end with it fresh and out of date.
+ * Which starts first follows the order the folder lists its files,
+ * which macOS's APFS doesn't keep alphabetical, so both orders are
+ * tried here by name.
+ */
+for (const [listing, page] of [["a-listing", "b-page"], ["b-listing", "a-page"]]) {
+  test(`writeTargets: a target restaled while it is being written is written again before the pass ends (${listing} and ${page})`, async () => {
+    await withTempSourceFolder(async (sourceFolder) => {
+      await writeFile(path.join(sourceFolder, `${listing}.md`), "")
+      await writeFile(path.join(sourceFolder, `${page}.md`), "v1")
+      const config = {
+        sourceFolder,
+        targetFolder: path.join(sourceFolder, "_out"),
+        verbose: false,
+        plugins: [{
+          name: "test-plugin",
+          processors: [{
+            router: ({ name, dir }) => ({ dir, name, ext: ".html" }),
+            extensions: [".md", ".html"],
+            format: "text",
+            readFile: (source) => ({ data: source.text, metadata: {} }),
+            writeFile: (target, { api }) => {
+              if (target.path !== `${listing}.html`) return { data: `<p>${target.data}</p>` }
+              return { data: api.targets({ folder: "", recursive: true }).filter(t => t.path === `${page}.html`).map(t => t.data).join("") }
+            }
+          }]
         }]
-      }]
-    }
+      }
 
-    const site = await bundler(config)
-    await (await site.build()).deferred
+      const site = await bundler(config)
+      await (await site.build()).deferred
 
-    assert.deepEqual(site.database.target.getStale(), [])
-    assert.equal(await readFile(path.join(sourceFolder, "_out", "a-listing.html"), "utf8"), "<p>v1</p>")
-    // Which is written first follows the order the folder lists its
-    // files, which macOS's APFS doesn't keep alphabetical. When it's the
-    // listing (always, on Linux), the page's write restales it, and it
-    // is written again; the outcome above holds either way.
-    const listingFirst = order.indexOf("a-listing.html") < order.indexOf("b-page.html")
-    assert.equal(order.filter(p => p === "a-listing.html").length, listingFirst ? 2 : 1, "written, restaled by the page, written again")
+      assert.deepEqual(site.database.target.getStale(), [])
+      assert.equal(await readFile(path.join(sourceFolder, "_out", `${listing}.html`), "utf8"), "<p>v1</p>")
+    })
   })
-})
+}
