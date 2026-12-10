@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import http from "node:http"
 import startServer from "../lib/serve.js"
 
 test("serve: a url with no extension is a page unless a file exists at exactly that path, served as text", async () => {
@@ -51,6 +52,14 @@ test("serve: a url with no extension is a page unless a file exists at exactly t
     assert.equal(slashed.headers.get("location"), "/about?x=1")
     const root = await fetch(`${base}/`, { redirect: "manual" })
     assert.notEqual(root.status, 301)
+
+    // A url no base makes sense of is a bad request, and the server
+    // keeps running. Sent raw: fetch would normalize it.
+    const status = await new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: server.port, path: "//" }, (res) => { res.resume(); resolve(res.statusCode) }).on("error", reject)
+    })
+    assert.equal(status, 400)
+    assert.equal((await fetch(`${base}/about`)).status, 200)
   } finally {
     if (server) await server.close()
     await rm(sourceFolder, { recursive: true, force: true })
