@@ -1,3 +1,13 @@
+## [0.6.0-beta.3](https://github.com/samlfair/votive/compare/v0.6.0-beta.2...v0.6.0-beta.3) (2026-12-10)
+
+### Features
+
+* run under bun, on bun:sqlite where node:sqlite is missing ([1740362](https://github.com/samlfair/votive/commit/174036263455a9692894f3a765141deb8e4bbe59))
+
+### Bug Fixes
+
+* answer a request url that doesn't parse with 400 instead of crashing ([97dc546](https://github.com/samlfair/votive/commit/97dc546ceed6354026d423f3c45e29cb4425cb23))
+
 ## [0.6.0-beta.2](https://github.com/samlfair/votive/compare/v0.6.0-beta.0...v0.6.0-beta.2) (2026-12-04)
 
 ### Bug Fixes
